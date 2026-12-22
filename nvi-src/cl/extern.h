@@ -21,7 +21,7 @@ void *newterm __P((const char *, FILE *, FILE *));
 void setupterm __P((char *, int, int *));
 #endif
 #ifdef HAVE_CURSES_TIGETSTR
-char *tigetstr();
+char *tigetstr(const char *);
 #else
 char *tigetstr __P((char *));
 #endif

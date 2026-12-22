@@ -25,6 +25,7 @@ static const char sccsid[] = "$Id: cl_main.c,v 10.54 2001/07/29 19:07:27 skimo E
 #include <string.h>
 #include <termios.h>
 #include <unistd.h>
+#include <ncurses/term.h>
 
 #include "../common/common.h"
 #include "../ip/extern.h"
