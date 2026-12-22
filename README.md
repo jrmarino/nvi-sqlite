@@ -1,9 +1,9 @@
 # nvi-sqlite
 Pristine and modified versions of nvi 1.8.6
 
-#### Tagged "Pristine" branch
+#### "Pristine" tag
 
-This branch contains the contents of the unmodified release distribution file, 
+This tag represents the unmodified contents of the release distribution file:
 
     file name: nvi-1.81.6.tar.bz2
     file size: 1758309
