@@ -191,9 +191,3 @@
 #ifdef NEED_FPRINTF_PROTO
 extern  int     fprintf( FILE *, const char *, ... );
 #endif
-
-#ifdef HAVE_PTHREAD
-#define VI_DB_THREAD DB_THREAD
-#else
-#define VI_DB_THREAD 0
-#endif

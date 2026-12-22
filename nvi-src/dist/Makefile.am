@@ -150,6 +150,8 @@ EXTRA_libvi_la_SOURCES = \
 	$(visrcdir)/regex/utils.h \
 	$(visrcdir)/common/dldb.c \
 	$(visrcdir)/common/log.c \
+	$(visrcdir)/common/sqlite_lines.c \
+	$(visrcdir)/common/sqlite_lines.h \
 	$(visrcdir)/common/log4.c \
 	$(visrcdir)/clib/bsearch.c \
 	$(visrcdir)/clib/env.c \
@@ -172,9 +174,14 @@ EXTRA_libvi_la_SOURCES = \
 	$(visrcdir)/perl_api/perl.xs \
 	$(visrcdir)/perl_api/perlsfio.c \
 	$(visrcdir)/tcl_api/tcl.c
+
+sqlite3.lo: $(SQLITE_SRC) $(SQLITE_DIR)/sqlite3.h
+	$(LIBTOOL) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(CPPFLAGS) $(CFLAGS) -DSQLITE_OMIT_LOAD_EXTENSION -c -o $@ "$(SQLITE_SRC)"
+
 # Is this the way to do it ?
 libvi_la_DEPENDENCIES = @LTLIBOBJS@
 libvi_la_LIBADD = @LTLIBOBJS@
+libvi_la_LDFLAGS = -static
 
 bin_PROGRAMS = @vi_programs@ @vi_ipc@
 EXTRA_PROGRAMS = vi vi-ipc vi-motif vi-gtk

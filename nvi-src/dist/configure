@@ -917,8 +917,8 @@ int16_decl
 u_int32_decl
 int32_decl
 NEED_FPRINTF_PROTO
-dl_src
-vi_cv_path_db3
+SQLITE_DIR
+SQLITE_SRC
 LTLIBOBJS'
 ac_subst_files=''
       ac_precious_vars='build_alias
@@ -1550,9 +1550,8 @@ Optional Packages:
   --with-gtk-prefix=PFX   Prefix where GTK is installed (optional)
   --with-gtk-exec-prefix=PFX Exec prefix where GTK is installed (optional)
   --with-curses=DIR       Path to curses installation.
-  --with-db=bundled|system Which db to use.
-  --with-db-prefix=PFX    Path to db installation.
-  --with-db-build=prefix  Path to db build.
+  --with-sqlite-amalgamation=DIR
+                          Directory containing sqlite3.c and sqlite3.h.
 
 Some influential environment variables:
   CC          C compiler command
@@ -28735,308 +28734,23 @@ _ACEOF
 fi
 
 
-# Check whether --with-db_type was given.
-if test "${with_db_type+set}" = set; then
-  withval=$with_db_type;
+# Check whether --with-sqlite-amalgamation was given.
+if test "${with_sqlite_amalgamation+set}" != set; then
+  with_sqlite_amalgamation="$srcdir/../vendor/sqlite"
 fi
-
-case "$with_db_type" in
-"db1")
-	{ echo "$as_me:$LINENO: WARNING: Use of db1 is not officially supported." >&5
-echo "$as_me: WARNING: Use of db1 is not officially supported." >&2;}
-	cat >>confdefs.h <<\_ACEOF
-#define USE_DB1 1
-_ACEOF
-
-	;;
-"system")
-	;;
-*)
-	with_db_type="bundled"
-	;;
+SQLITE_DIR=`cd "$with_sqlite_amalgamation" 2>/dev/null && pwd`
+if test -z "$SQLITE_DIR" || test ! -f "$SQLITE_DIR/sqlite3.c" ||
+   test ! -f "$SQLITE_DIR/sqlite3.h"; then
+	echo "$as_me: error: pass --with-sqlite-amalgamation=DIR (sqlite3.c and sqlite3.h required)" >&2
+	exit 1
+fi
+case "$SQLITE_DIR" in
+    *" "*) echo "$as_me: error: use a SQLite path without spaces" >&2; exit 1 ;;
 esac
-
-
-# Check whether --with-db_prefix was given.
-if test "${with_db_prefix+set}" = set; then
-  withval=$with_db_prefix;
-fi
-
-
-SAVELDFLAGS="$LDFLAGS"
-if test "x$with_db_prefix" != "x"; then
-	LDFLAGS="-L$with_db_prefix/lib $LDFLAGS"
-	CPPFLAGS="-I$with_db_prefix/include $CPPFLAGS"
-fi
-if test "$with_db_type" != db1; then
-	SAVELIBS="$LIBS"
-
-	LIBS="$LIBS -ldb"
-	cat >conftest.$ac_ext <<_ACEOF
-/* confdefs.h.  */
-_ACEOF
-cat confdefs.h >>conftest.$ac_ext
-cat >>conftest.$ac_ext <<_ACEOF
-/* end confdefs.h.  */
-#include <stddef.h>
-#include <db.h>
-int
-main ()
-{
-db_create(NULL,NULL,0)
-  ;
-  return 0;
-}
-_ACEOF
-rm -f conftest.$ac_objext conftest$ac_exeext
-if { (ac_try="$ac_link"
-case "(($ac_try" in
-  *\"* | *\`* | *\\*) ac_try_echo=\$ac_try;;
-  *) ac_try_echo=$ac_try;;
-esac
-eval "echo \"\$as_me:$LINENO: $ac_try_echo\"") >&5
-  (eval "$ac_link") 2>conftest.er1
-  ac_status=$?
-  grep -v '^ *+' conftest.er1 >conftest.err
-  rm -f conftest.er1
-  cat conftest.err >&5
-  echo "$as_me:$LINENO: \$? = $ac_status" >&5
-  (exit $ac_status); } && {
-	 test -z "$ac_c_werror_flag" ||
-	 test ! -s conftest.err
-       } && test -s conftest$ac_exeext &&
-       $as_test_x conftest$ac_exeext; then
-  vi_cv_dbfatal="no"
-else
-  echo "$as_me: failed program was:" >&5
-sed 's/^/| /' conftest.$ac_ext >&5
-
-	vi_cv_dbfatal="yes"
-fi
-
-rm -f core conftest.err conftest.$ac_objext conftest_ipa8_conftest.oo \
-      conftest$ac_exeext conftest.$ac_ext
-	if test "$vi_cv_dbfatal" = "yes"; then
-		{ { echo "$as_me:$LINENO: error: Need DB 3." >&5
-echo "$as_me: error: Need DB 3." >&2;}
-   { (exit 1); exit 1; }; }
-	fi
-
-	LIBS="$SAVELIBS"
-fi
-LDFLAGS="$SAVELDFLAGS"
-
-
-{ echo "$as_me:$LINENO: checking if --enable-dynamic-loading option specified" >&5
-echo $ECHO_N "checking if --enable-dynamic-loading option specified... $ECHO_C" >&6; }
-# Check whether --enable-dynamic-loading was given.
-if test "${enable_dynamic_loading+set}" = set; then
-  enableval=$enable_dynamic_loading; vi_cv_dl=$enableval
-else
-  vi_cv_dl="no"
-fi
-
-{ echo "$as_me:$LINENO: result: $vi_cv_dl" >&5
-echo "${ECHO_T}$vi_cv_dl" >&6; }
-if test "$vi_cv_dl" = yes; then
-	{ echo "$as_me:$LINENO: checking for dlopen in -ldl" >&5
-echo $ECHO_N "checking for dlopen in -ldl... $ECHO_C" >&6; }
-if test "${ac_cv_lib_dl_dlopen+set}" = set; then
-  echo $ECHO_N "(cached) $ECHO_C" >&6
-else
-  ac_check_lib_save_LIBS=$LIBS
-LIBS="-ldl  $LIBS"
-cat >conftest.$ac_ext <<_ACEOF
-/* confdefs.h.  */
-_ACEOF
-cat confdefs.h >>conftest.$ac_ext
-cat >>conftest.$ac_ext <<_ACEOF
-/* end confdefs.h.  */
-
-/* Override any GCC internal prototype to avoid an error.
-   Use char because int might match the return type of a GCC
-   builtin and then its argument prototype would still apply.  */
-#ifdef __cplusplus
-extern "C"
-#endif
-char dlopen ();
-int
-main ()
-{
-return dlopen ();
-  ;
-  return 0;
-}
-_ACEOF
-rm -f conftest.$ac_objext conftest$ac_exeext
-if { (ac_try="$ac_link"
-case "(($ac_try" in
-  *\"* | *\`* | *\\*) ac_try_echo=\$ac_try;;
-  *) ac_try_echo=$ac_try;;
-esac
-eval "echo \"\$as_me:$LINENO: $ac_try_echo\"") >&5
-  (eval "$ac_link") 2>conftest.er1
-  ac_status=$?
-  grep -v '^ *+' conftest.er1 >conftest.err
-  rm -f conftest.er1
-  cat conftest.err >&5
-  echo "$as_me:$LINENO: \$? = $ac_status" >&5
-  (exit $ac_status); } && {
-	 test -z "$ac_c_werror_flag" ||
-	 test ! -s conftest.err
-       } && test -s conftest$ac_exeext &&
-       $as_test_x conftest$ac_exeext; then
-  ac_cv_lib_dl_dlopen=yes
-else
-  echo "$as_me: failed program was:" >&5
-sed 's/^/| /' conftest.$ac_ext >&5
-
-	ac_cv_lib_dl_dlopen=no
-fi
-
-rm -f core conftest.err conftest.$ac_objext conftest_ipa8_conftest.oo \
-      conftest$ac_exeext conftest.$ac_ext
-LIBS=$ac_check_lib_save_LIBS
-fi
-{ echo "$as_me:$LINENO: result: $ac_cv_lib_dl_dlopen" >&5
-echo "${ECHO_T}$ac_cv_lib_dl_dlopen" >&6; }
-if test $ac_cv_lib_dl_dlopen = yes; then
-  vi_cv_dlfatal="no"
-else
-  vi_cv_dlfatal="yes"
-fi
-
-	if test "$vi_cv_dlfatal" = "yes"; then
-		{ { echo "$as_me:$LINENO: error: Need dl to support dynamic loading." >&5
-echo "$as_me: error: Need dl to support dynamic loading." >&2;}
-   { (exit 1); exit 1; }; }
-	fi
-	OLDPATH="$PATH"
-
-	PATH="$with_db_prefix/lib:/usr/lib:/lib"
-	# Extract the first word of "libdb-3.so", so it can be a program name with args.
-set dummy libdb-3.so; ac_word=$2
-{ echo "$as_me:$LINENO: checking for $ac_word" >&5
-echo $ECHO_N "checking for $ac_word... $ECHO_C" >&6; }
-if test "${ac_cv_path_vi_cv_path_db3+set}" = set; then
-  echo $ECHO_N "(cached) $ECHO_C" >&6
-else
-  case $vi_cv_path_db3 in
-  [\\/]* | ?:[\\/]*)
-  ac_cv_path_vi_cv_path_db3="$vi_cv_path_db3" # Let the user override the test with a path.
-  ;;
-  *)
-  as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
-for as_dir in $PATH
-do
-  IFS=$as_save_IFS
-  test -z "$as_dir" && as_dir=.
-  for ac_exec_ext in '' $ac_executable_extensions; do
-  if { test -f "$as_dir/$ac_word$ac_exec_ext" && $as_test_x "$as_dir/$ac_word$ac_exec_ext"; }; then
-    ac_cv_path_vi_cv_path_db3="$as_dir/$ac_word$ac_exec_ext"
-    echo "$as_me:$LINENO: found $as_dir/$ac_word$ac_exec_ext" >&5
-    break 2
-  fi
-done
-done
-IFS=$as_save_IFS
-
-  test -z "$ac_cv_path_vi_cv_path_db3" && ac_cv_path_vi_cv_path_db3="no"
-  ;;
-esac
-fi
-vi_cv_path_db3=$ac_cv_path_vi_cv_path_db3
-if test -n "$vi_cv_path_db3"; then
-  { echo "$as_me:$LINENO: result: $vi_cv_path_db3" >&5
-echo "${ECHO_T}$vi_cv_path_db3" >&6; }
-else
-  { echo "$as_me:$LINENO: result: no" >&5
-echo "${ECHO_T}no" >&6; }
-fi
-
-
-	if test "$vi_cv_path_db3" = no; then
-		{ { echo "$as_me:$LINENO: error: Path of libdb-3.so not found." >&5
-echo "$as_me: error: Path of libdb-3.so not found." >&2;}
-   { (exit 1); exit 1; }; }
-	fi
-	PATH="$OLDPATH"
-
-	cat >>confdefs.h <<\_ACEOF
-#define USE_DYNAMIC_LOADING 1
-_ACEOF
-
-	LIBOBJS="dldb.o $LIBOBJS"
-	dl_src=../common/dldb.c
-	LIBS="-ldl $LIBS"
-else
-	LIBS="-ldb $LIBS"
-	if test "X$with_db_prefix" != "X"; then
-		LDFLAGS="`echo $with_db_prefix/lib | sed "$LRscript"` $LDFLAGS"
-	fi
-fi
-
-
-# Check whether --with-db_build was given.
-if test "${with_db_build+set}" = set; then
-  withval=$with_db_build;
-fi
-
-if test "x$with_db_build" != "x"; then
-	vi_cv_dbsrc=`$AWK '/^srcdir/ {gsub("srcdir[ \t]*=","");print $1}' \
-		     $with_db_build/Makefile`
-	case $with_db_build in
-	*[\\/]);;
-	*)
-	    with_db_build="$with_db_build/";;
-	esac
-	case $vi_cv_dbsrc in
-	[\\/]*);;
-	*)
-	    vi_cv_dbsrc="$with_db_build$vi_cv_dbsrc";;
-	esac
-fi;
-
-vi_cv_db4="no"
-# Check whether --enable-log4 was given.
-if test "${enable_log4+set}" = set; then
-  enableval=$enable_log4;
-	{ echo "$as_me:$LINENO: checking for DB 4" >&5
-echo $ECHO_N "checking for DB 4... $ECHO_C" >&6; }
-	cat >conftest.$ac_ext <<_ACEOF
-/* confdefs.h.  */
-_ACEOF
-cat confdefs.h >>conftest.$ac_ext
-cat >>conftest.$ac_ext <<_ACEOF
-/* end confdefs.h.  */
-#include <db.h>
-	DB_VERSION_MAJOR
-_ACEOF
-if (eval "$ac_cpp conftest.$ac_ext") 2>&5 |
-  $EGREP "^4" >/dev/null 2>&1; then
-  vi_cv_db4="yes"
-else
-  vi_cv_db4="no"
-fi
-rm -f conftest*
-
-	{ echo "$as_me:$LINENO: result: $vi_cv_db4" >&5
-echo "${ECHO_T}$vi_cv_db4" >&6; }
-
-fi
-
-if test "$vi_cv_db4" = "yes"; then
-	CPPFLAGS="-I$vi_cv_dbsrc/include $CPPFLAGS"
-	CPPFLAGS="-I$vi_cv_dbsrc/include_auto $CPPFLAGS"
-	CPPFLAGS="-I$with_db_build $CPPFLAGS"
-	cat >>confdefs.h <<\_ACEOF
-#define USE_DB4_LOGGING 1
-_ACEOF
-
-	LIBOBJS="log4.o vi_auto.o vi_rec.o $LIBOBJS"
-else
-	LIBOBJS="log.o $LIBOBJS"
-fi
+SQLITE_SRC="$SQLITE_DIR/sqlite3.c"
+CPPFLAGS="-I$SQLITE_DIR $CPPFLAGS"
+LIBS="$LIBS -lpthread"
+LIBOBJS="sqlite3.o sqlite_lines.o log.o $LIBOBJS"
 
 { echo "$as_me:$LINENO: checking if --disable-re option specified" >&5
 echo $ECHO_N "checking if --disable-re option specified... $ECHO_C" >&6; }
@@ -29920,8 +29634,8 @@ int16_decl!$int16_decl$ac_delim
 u_int32_decl!$u_int32_decl$ac_delim
 int32_decl!$int32_decl$ac_delim
 NEED_FPRINTF_PROTO!$NEED_FPRINTF_PROTO$ac_delim
-dl_src!$dl_src$ac_delim
-vi_cv_path_db3!$vi_cv_path_db3$ac_delim
+SQLITE_DIR!$SQLITE_DIR$ac_delim
+SQLITE_SRC!$SQLITE_SRC$ac_delim
 LTLIBOBJS!$LTLIBOBJS$ac_delim
 _ACEOF
 

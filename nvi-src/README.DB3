@@ -1,4 +1,7 @@
-This version of vi requires DB3.1 or better, which can be found
+Historical instructions for the Berkeley DB build. For the SQLite branch,
+see README.SQLITE.
+
+The Berkeley DB build requires DB3.1 or better, which can be found
 on http://www.sleepycat.com/ .
 
 Note that there is a small problem with DB 3.2 in that it will
@@ -20,3 +23,4 @@ See docs/ref/build_unix/flags.html in the db distribution for more
 information.
 
 skimo@kotnet.org
+

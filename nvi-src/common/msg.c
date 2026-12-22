@@ -337,7 +337,7 @@ nofmt:	mp += len;
 		mt = M_ERR;
 	}
 	if (mt == M_DBERR) {
-		len = snprintf(mp, REM, ": %s", db_strerror(sp->db_error));
+		len = snprintf(mp, REM, ": %s", sqlite3_errstr(sp->db_error));
 		mp += len;
 		if ((mlen += len) > blen)
 			goto retry;
@@ -712,9 +712,9 @@ msg_open(SCR *sp, char *file)
 	 * message will be repeated every time nvi is started up.
 	 */
 	static int first = 1;
-	DB *db;
-	DBT data, key;
-	db_recno_t msgno;
+	NVI_LINES *db;
+	size_t len;
+	char magic[sizeof("VI_MESSAGE_CATALOG") - 1];
 	char *p, *t, buf[MAXPATHLEN];
 
 	if ((p = strrchr(file, '/')) != NULL && p[1] == '\0' &&
@@ -723,9 +723,11 @@ msg_open(SCR *sp, char *file)
 		p = buf;
 	} else
 		p = file;
-	if ((sp->db_error = db_create(&db, 0, 0)) != 0 ||
-	    (sp->db_error = db->set_re_source(db, p)) != 0 ||
-	    (sp->db_error = db_open(db, NULL, DB_RECNO, 0, 0)) != 0) {
+	sp->db_error = nvi_lines_open(&db, NULL, 1);
+	if (sp->db_error == SQLITE_OK)
+		sp->db_error = nvi_lines_load(db, p);
+	if (sp->db_error != SQLITE_OK) {
+		nvi_lines_close(db);
 		if (first) {
 			first = 0;
 			return (1);
@@ -739,15 +741,10 @@ msg_open(SCR *sp, char *file)
 	 * the message catalog build finds it.
 	 */
 #define	VMC	"VI_MESSAGE_CATALOG"
-	memset(&key, 0, sizeof(key));
-	key.data = &msgno;
-	key.size = sizeof(db_recno_t);
-	memset(&data, 0, sizeof(data));
-	msgno = 1;
-	if ((sp->db_error = db->get(db, NULL, &key, &data, 0)) != 0 ||
-	    data.size != sizeof(VMC) - 1 ||
-	    memcmp(data.data, VMC, sizeof(VMC) - 1)) {
-		(void)db->close(db, DB_NOSYNC);
+	if (nvi_lines_get(db, 1, magic, sizeof(magic), &len) != SQLITE_OK ||
+	    len != sizeof(VMC) - 1 || memcmp(magic, VMC, len)) {
+		nvi_lines_close(db);
+		sp->db_error = SQLITE_NOTADB;
 		if (first) {
 			first = 0;
 			return (1);
@@ -758,8 +755,7 @@ msg_open(SCR *sp, char *file)
 	}
 	first = 0;
 
-	if (sp->gp->msg != NULL)
-		(void)sp->gp->msg->close(sp->gp->msg, DB_NOSYNC);
+	msg_close(sp->gp);
 	sp->gp->msg = db;
 	return (0);
 }
@@ -773,10 +769,11 @@ msg_open(SCR *sp, char *file)
 void
 msg_close(GS *gp)
 {
-	if (gp->msg != NULL) {
-		(void)gp->msg->close(gp->msg, 0);
-		gp->msg = NULL;
-	}
+	nvi_lines_close(gp->msg);
+	gp->msg = NULL;
+	free(gp->msg_buf);
+	gp->msg_buf = NULL;
+	gp->msg_cap = 0;
 }
 
 /*
@@ -824,8 +821,10 @@ const char *
 msg_cat(SCR *sp, const char *str, size_t *lenp)
 {
 	GS *gp;
-	DBT data, key;
 	db_recno_t msgno;
+	int rc;
+	size_t len;
+	char *p;
 
 	/*
 	 * If it's not a catalog message, i.e. has doesn't have a leading
@@ -833,28 +832,24 @@ msg_cat(SCR *sp, const char *str, size_t *lenp)
 	 */
 	if (isdigit(str[0]) &&
 	    isdigit(str[1]) && isdigit(str[2]) && str[3] == '|') {
-		memset(&key, 0, sizeof(key));
-		key.data = &msgno;
-		key.size = sizeof(db_recno_t);
-		memset(&data, 0, sizeof(data));
 		msgno = atoi(str);
-
-		/*
-		 * XXX
-		 * Really sleazy hack -- we put an extra character on the
-		 * end of the format string, and then we change it to be
-		 * the nul termination of the string.  There ought to be
-		 * a better way.  Once we can allocate multiple temporary
-		 * memory buffers, maybe we can use one of them instead.
-		 */
 		gp = sp == NULL ? NULL : sp->gp;
-		if (gp != NULL && gp->msg != NULL &&
-		    gp->msg->get(gp->msg, NULL, &key, &data, 0) == 0 &&
-		    data.size != 0) {
-			if (lenp != NULL)
-				*lenp = data.size - 1;
-			((char *)data.data)[data.size - 1] = '\0';
-			return (data.data);
+		if (gp != NULL && gp->msg != NULL) {
+			rc = nvi_lines_get(gp->msg, msgno, gp->msg_buf,
+			    gp->msg_cap, &len);
+			if (rc == SQLITE_TOOBIG &&
+			    (p = realloc(gp->msg_buf, len)) != NULL) {
+				gp->msg_buf = p;
+				gp->msg_cap = len;
+				rc = nvi_lines_get(gp->msg, msgno, p, len, &len);
+			}
+			/* Catalog records reserve their last byte for NUL. */
+			if (rc == SQLITE_OK && len != 0) {
+				if (lenp != NULL)
+					*lenp = len - 1;
+				gp->msg_buf[len - 1] = '\0';
+				return (gp->msg_buf);
+			}
 		}
 		str = &str[4];
 	}

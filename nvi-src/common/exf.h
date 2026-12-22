@@ -19,19 +19,12 @@ struct _exf {
 
 	CIRCLEQ_HEAD(_escrh, _scr)   scrq;   /* Attached screens */
 					/* Underlying database state. */
-	DB_ENV	*env;			/* The DB environment. */
-	char	*env_path;		/* DB environment directory. */
-	DB	*db;			/* File db structure. */
+	NVI_LINES *db;			/* File db structure. */
 	db_recno_t	 c_nlines;	/* Cached lines in the file. */
 
-	DB	*log;			/* Log db structure. */
+	NVI_LINES *log;			/* Log db structure. */
 	db_recno_t	 l_high;	/* Log last + 1 record number. */
 	db_recno_t	 l_cur;		/* Log current record number. */
-#ifdef USE_DB4_LOGGING
-	DB_LSN	lsn_first;
-	DB_LSN	lsn_high;		/* LSN of last record. */
-	DB_LSN	lsn_cur;		/* LSN of first record to undo. */
-#endif
 	MARK	 l_cursor;		/* Log cursor position. */
 	dir_t	 lundo;			/* Last undo direction. */
 	WIN	*l_win;			/* Window owning transaction. */

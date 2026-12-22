@@ -1,0 +1,56 @@
+Building the SQLite branch
+==========================
+
+Download the SQLite amalgamation from https://sqlite.org/download.html.
+Extract it somewhere with no spaces in the path. This tree needs sqlite3.c
+and sqlite3.h; it does not need an installed SQLite library or CLI. From the
+nvi-src directory on a Unix-like system:
+
+    mkdir build.sqlite
+    cd build.sqlite
+    ../dist/configure --disable-shared --enable-static \
+        --with-sqlite-amalgamation=/absolute/path/to/sqlite-amalgamation
+    make
+
+If the option is omitted, configure looks in nvi-src/vendor/sqlite.
+Use the checked-in configure script. If checkout timestamps trigger
+Autotools regeneration, update the generated files' timestamps from
+nvi-src with `touch dist/configure dist/config.h.in dist/Makefile.in`
+before running configure. This does not change their contents.
+
+The SQLite amalgamation is compiled into libvi's static archive with
+extension loading disabled. This does not require the whole vi executable
+to be static: it may still use shared system libraries. Check the built
+editor with `ldd ./vi` (no libsqlite3 or libdb) and
+`nm ./vi | grep sqlite3_open_v2` (defined in the executable, not undefined).
+
+Storage and recovery
+--------------------
+
+nvi keeps a separate SQLite backing store, not a SQLite copy of the user's
+file format. Reading and writing ordinary files continues to use text files.
+Line order is indexed by blocks rather than stored as a mutable row number.
+An insertion near the beginning does not update line numbers for the rest
+of the file. The on-disk store commits each edit with SQLite's default
+durability settings, so filesystem sync costs can matter for latency.
+
+Berkeley DB recovery files cannot be read by this branch. Recover any
+pending work with the old editor before switching. Message catalog files
+keep their existing text format.
+
+Standalone backend test
+-----------------------
+
+From nvi-src on a Unix-like system, using a fresh scratch directory:
+
+    sqlite_dir=/absolute/path/to/sqlite-amalgamation
+    scratch=$(mktemp -d)
+    cc -O2 -std=c11 -DSQLITE_OMIT_LOAD_EXTENSION -I"$sqlite_dir" \
+        tests/sqlite_lines.c common/sqlite_lines.c "$sqlite_dir/sqlite3.c" \
+        -lpthread -o "$scratch/sqlite-lines-test"
+    "$scratch/sqlite-lines-test" "$scratch/store.db" \
+        "$scratch/snapshot.db" "$scratch/input"
+
+This checks import edge cases, randomized edits, reopening the store and
+snapshots, then times edits in in-memory stores. It does not benchmark
+Berkeley DB or measure editor-level performance.

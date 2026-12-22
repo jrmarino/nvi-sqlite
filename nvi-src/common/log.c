@@ -108,10 +108,8 @@ log_init(SCR *sp, EXF *ep)
 	ep->l_cursor.cno = 0;
 	ep->l_high = ep->l_cur = 1;
 
-	if (db_create(&ep->log, 0, 0) != 0 ||
-	    db_open(ep->log, NULL, DB_RECNO,
-			  DB_CREATE | VI_DB_THREAD, S_IRUSR | S_IWUSR) != 0) {
-		msgq(sp, M_SYSERR, "009|Log file");
+	if ((sp->db_error = nvi_lines_open(&ep->log, NULL, 1)) != SQLITE_OK) {
+		msgq(sp, M_DBERR, "009|Log file");
 		F_SET(ep, F_NOLOG);
 		return (1);
 	}
@@ -137,7 +135,7 @@ log_end(SCR *sp, EXF *ep)
 	 */
 	/*LOCK_END(sp->wp, ep);*/
 	if (ep->log != NULL) {
-		(void)(ep->log->close)(ep->log,DB_NOSYNC);
+		nvi_lines_close(ep->log);
 		ep->log = NULL;
 	}
 	if (sp->wp->l_lp != NULL) {
@@ -183,6 +181,21 @@ log_cursor(SCR *sp)
 	return (0);
 }
 
+/* New edits after undo overwrite the abandoned redo records. */
+static int
+log_put(SCR *sp, size_t size)
+{
+	EXF *ep = sp->ep;
+
+	if (ep->l_cur <= nvi_lines_count(ep->log))
+		sp->db_error = nvi_lines_replace(ep->log, ep->l_cur,
+		    sp->wp->l_lp, size);
+	else
+		sp->db_error = nvi_lines_insert(ep->log, ep->l_cur,
+		    sp->wp->l_lp, size);
+	return sp->db_error;
+}
+
 /*
  * log_cursor1 --
  *	Actually push a cursor record out.
@@ -190,7 +203,6 @@ log_cursor(SCR *sp)
 static int
 log_cursor1(SCR *sp, int type)
 {
-	DBT data, key;
 	EXF *ep;
 
 	ep = sp->ep;
@@ -205,13 +217,7 @@ log_cursor1(SCR *sp, int type)
 	sp->wp->l_lp[0] = type;
 	memmove(sp->wp->l_lp + sizeof(u_char), &ep->l_cursor, sizeof(MARK));
 
-	memset(&key, 0, sizeof(key));
-	key.data = &ep->l_cur;
-	key.size = sizeof(db_recno_t);
-	memset(&data, 0, sizeof(data));
-	data.data = sp->wp->l_lp;
-	data.size = sizeof(u_char) + sizeof(MARK);
-	if (ep->log->put(ep->log, NULL, &key, &data, 0) == -1)
+	if (log_put(sp, sizeof(u_char) + sizeof(MARK)) != SQLITE_OK)
 		LOG_ERR;
 
 #if defined(DEBUG) && 0
@@ -238,11 +244,9 @@ log_cursor1(SCR *sp, int type)
 int
 log_line(SCR *sp, db_recno_t lno, u_int action)
 {
-	DBT data, key;
 	EXF *ep;
 	size_t len;
 	CHAR_T *lp;
-	db_recno_t lcur;
 
 	ep = sp->ep;
 	if (F_ISSET(ep, F_NOLOG))
@@ -300,14 +304,7 @@ log_line(SCR *sp, db_recno_t lno, u_int action)
 	memmove(sp->wp->l_lp + sizeof(u_char), &lno, sizeof(db_recno_t));
 	MEMMOVEW(sp->wp->l_lp + CHAR_T_OFFSET, lp, len);
 
-	lcur = ep->l_cur;
-	memset(&key, 0, sizeof(key));
-	key.data = &lcur;
-	key.size = sizeof(db_recno_t);
-	memset(&data, 0, sizeof(data));
-	data.data = sp->wp->l_lp;
-	data.size = len * sizeof(CHAR_T) + CHAR_T_OFFSET;
-	if (ep->log->put(ep->log, NULL, &key, &data, 0) == -1)
+	if (log_put(sp, len * sizeof(CHAR_T) + CHAR_T_OFFSET) != SQLITE_OK)
 		LOG_ERR;
 
 #if defined(DEBUG) && 0
@@ -356,7 +353,6 @@ log_line(SCR *sp, db_recno_t lno, u_int action)
 int
 log_mark(SCR *sp, LMARK *lmp)
 {
-	DBT data, key;
 	EXF *ep;
 
 	ep = sp->ep;
@@ -376,13 +372,7 @@ log_mark(SCR *sp, LMARK *lmp)
 	sp->wp->l_lp[0] = LOG_MARK;
 	memmove(sp->wp->l_lp + sizeof(u_char), lmp, sizeof(LMARK));
 
-	memset(&key, 0, sizeof(key));
-	key.data = &ep->l_cur;
-	key.size = sizeof(db_recno_t);
-	memset(&data, 0, sizeof(data));
-	data.data = sp->wp->l_lp;
-	data.size = sizeof(u_char) + sizeof(LMARK);
-	if (ep->log->put(ep->log, NULL, &key, &data, 0) == -1)
+	if (log_put(sp, sizeof(u_char) + sizeof(LMARK)) != SQLITE_OK)
 		LOG_ERR;
 
 #if defined(DEBUG) && 0
@@ -401,7 +391,6 @@ log_mark(SCR *sp, LMARK *lmp)
 static int
 vi_log_get(SCR *sp, db_recno_t *lnop, size_t *size)
 {
-	DBT key, data;
 	size_t nlen;
 	EXF *ep;
 
@@ -411,19 +400,12 @@ vi_log_get(SCR *sp, db_recno_t *lnop, size_t *size)
 retry:
 	BINC_RETC(sp, sp->wp->l_lp, sp->wp->l_len, nlen);
 
-	memset(&key, 0, sizeof(key));
-	key.data = lnop;		/* Initialize db request. */
-	key.size = sizeof(db_recno_t);
-	memset(&data, 0, sizeof(data));
-	data.data = sp->wp->l_lp;
-	data.ulen = sp->wp->l_len;
-	data.flags = DB_DBT_USERMEM;
-	switch (ep->log->get(ep->log, NULL, &key, &data, 0)) {
-	case ENOMEM:
-		nlen = data.size;
+	switch (nvi_lines_get(ep->log, *lnop, sp->wp->l_lp, sp->wp->l_len,
+	    size)) {
+	case SQLITE_TOOBIG:
+		nlen = *size;
 		goto retry;
-	case 0:
-		*size = data.size;
+	case SQLITE_OK:
 		return 0;
 	default:
 		return 1;
@@ -743,9 +725,10 @@ log_err(SCR *sp, char *file, int line)
 {
 	EXF *ep;
 
-	msgq(sp, M_SYSERR, "015|%s/%d: log put error", tail(file), line);
+	msgq(sp, M_DBERR, "015|%s/%d: log put error", tail(file), line);
 	ep = sp->ep;
-	(void)ep->log->close(ep->log, DB_NOSYNC);
+	nvi_lines_close(ep->log);
+	ep->log = NULL;
 	if (!log_init(sp, ep))
 		msgq(sp, M_ERR, "267|Log restarted");
 }

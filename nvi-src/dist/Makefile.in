@@ -249,7 +249,8 @@ build_vendor = @build_vendor@
 builddir = @builddir@
 datadir = @datadir@
 datarootdir = @datarootdir@
-dl_src = @dl_src@
+SQLITE_DIR = @SQLITE_DIR@
+SQLITE_SRC = @SQLITE_SRC@
 docdir = @docdir@
 dvidir = @dvidir@
 exec_prefix = @exec_prefix@
@@ -296,7 +297,6 @@ u_short_decl = @u_short_decl@
 vi_cv_path_ar = @vi_cv_path_ar@
 vi_cv_path_chmod = @vi_cv_path_chmod@
 vi_cv_path_cp = @vi_cv_path_cp@
-vi_cv_path_db3 = @vi_cv_path_db3@
 vi_cv_path_fuser = @vi_cv_path_fuser@
 vi_cv_path_ln = @vi_cv_path_ln@
 vi_cv_path_lsof = @vi_cv_path_lsof@
@@ -462,6 +462,8 @@ EXTRA_libvi_la_SOURCES = \
 	$(visrcdir)/regex/utils.h \
 	$(visrcdir)/common/dldb.c \
 	$(visrcdir)/common/log.c \
+	$(visrcdir)/common/sqlite_lines.c \
+	$(visrcdir)/common/sqlite_lines.h \
 	$(visrcdir)/common/log4.c \
 	$(visrcdir)/clib/bsearch.c \
 	$(visrcdir)/clib/env.c \
@@ -488,6 +490,7 @@ EXTRA_libvi_la_SOURCES = \
 # Is this the way to do it ?
 libvi_la_DEPENDENCIES = @LTLIBOBJS@
 libvi_la_LIBADD = @LTLIBOBJS@
+libvi_la_LDFLAGS = -static
 bin_PROGRAMS = @vi_programs@ @vi_ipc@
 vi_SOURCES = \
 	$(visrcdir)/cl/cl.h \
@@ -655,7 +658,7 @@ clean-libLTLIBRARIES:
 	  rm -f "$${dir}/so_locations"; \
 	done
 libvi.la: $(libvi_la_OBJECTS) $(libvi_la_DEPENDENCIES) 
-	$(LINK) -rpath $(libdir) $(libvi_la_OBJECTS) $(libvi_la_LIBADD) $(LIBS)
+	$(LINK) $(libvi_la_LDFLAGS) -rpath $(libdir) $(libvi_la_OBJECTS) $(libvi_la_LIBADD) $(LIBS)
 install-binPROGRAMS: $(bin_PROGRAMS)
 	@$(NORMAL_INSTALL)
 	test -z "$(bindir)" || $(MKDIR_P) "$(DESTDIR)$(bindir)"
@@ -1059,6 +1062,12 @@ dldb.lo: $(visrcdir)/common/dldb.c
 
 log.lo: $(visrcdir)/common/log.c
 	$(LIBTOOL) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o log.lo `test -f '$(visrcdir)/common/log.c' || echo '$(srcdir)/'`$(visrcdir)/common/log.c
+
+sqlite3.lo: $(SQLITE_SRC) $(SQLITE_DIR)/sqlite3.h
+	$(LIBTOOL) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(CPPFLAGS) $(CFLAGS) -DSQLITE_OMIT_LOAD_EXTENSION -c -o $@ "$(SQLITE_SRC)"
+
+sqlite_lines.lo: $(visrcdir)/common/sqlite_lines.c $(visrcdir)/common/sqlite_lines.h $(SQLITE_DIR)/sqlite3.h
+	$(LIBTOOL) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o sqlite_lines.lo `test -f '$(visrcdir)/common/sqlite_lines.c' || echo '$(srcdir)/'`$(visrcdir)/common/sqlite_lines.c
 
 log4.lo: $(visrcdir)/common/log4.c
 	$(LIBTOOL) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o log4.lo `test -f '$(visrcdir)/common/log4.c' || echo '$(srcdir)/'`$(visrcdir)/common/log4.c

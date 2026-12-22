@@ -44,16 +44,16 @@ static const char sccsid[] = "$Id: recover.c,v 10.31 2001/11/01 15:24:44 skimo E
  * Recovery code.
  *
  * The basic scheme is as follows.  In the EXF structure, we maintain full
- * paths of a b+tree file and a mail recovery file.  The former is the file
- * used as backing store by the DB package.  The latter is the file that
+ * paths of a SQLite backing file and a mail recovery file.  The former is the file
+ * used as the SQLite line store.  The latter is the file that
  * contains an email message to be sent to the user if we crash.  The two
  * simple states of recovery are:
  *
  *	+ first starting the edit session:
- *		the b+tree file exists and is mode 700, the mail recovery
+ *		the SQLite backing file exists and is mode 700, the mail recovery
  *		file doesn't exist.
  *	+ after the file has been modified:
- *		the b+tree file exists and is mode 600, the mail recovery
+ *		the SQLite backing file exists and is mode 600, the mail recovery
  *		file exists, and is exclusively locked.
  *
  * In the EXF structure we maintain a file descriptor that is the locked
@@ -84,14 +84,9 @@ static const char sccsid[] = "$Id: recover.c,v 10.31 2001/11/01 15:24:44 skimo E
  *	they are unlink(2)'d, and free(3)'d.
  *	If the EXF file descriptor (rcv_fd) is not -1, it is closed.
  *
- * The backing b+tree file is set up when a file is first edited, so that
- * the DB package can use it for on-disk caching and/or to snapshot the
- * file.  When the file is first modified, the mail recovery file is created,
- * the backing file permissions are updated, the file is sync(2)'d to disk,
- * and the timer is started.  Then, at RCV_PERIOD second intervals, the
- * b+tree file is synced to disk.  RCV_PERIOD is measured using SIGALRM, which
- * means that the data structures (SCR, EXF, the underlying tree structures)
- * must be consistent when the signal arrives.
+ * The backing store is populated when the file is opened. On the first
+ * change we create the recovery mail file and update the backing file's
+ * permissions. Each successful SQLite edit is committed before returning.
  *
  * The recovery mail file contains normal mail headers, with two additions,
  * which occur in THIS order, as the FIRST TWO headers:
@@ -103,13 +98,12 @@ static const char sccsid[] = "$Id: recover.c,v 10.31 2001/11/01 15:24:44 skimo E
  * newlines in them, but that's probably okay.  As these files aren't intended
  * to be long-lived, changing their format won't be too painful.
  *
- * Btree files are named "vi.XXXX" and recovery files are named "recover.XXXX".
+ * SQLite backing files are named "vi.XXXX" and recovery files are named "recover.XXXX".
  */
 
 #define	VI_FHEADER	"X-vi-recover-file: "
 #define	VI_PHEADER	"X-vi-recover-path: "
 
-static int	 rcv_copy __P((SCR *, int, char *));
 static void	 rcv_email __P((SCR *, char *));
 static char	*rcv_gets __P((char *, size_t, int));
 static int	 rcv_mailfile __P((SCR *, int, char *));
@@ -185,7 +179,6 @@ int
 rcv_init(SCR *sp)
 {
 	EXF *ep;
-	db_recno_t lno;
 
 	ep = sp->ep;
 
@@ -205,20 +198,6 @@ rcv_init(SCR *sp)
 		if (rcv_mailfile(sp, 0, NULL))
 			goto err;
 
-		/* Force a read of the entire file. */
-		if (db_last(sp, &lno))
-			goto err;
-
-		/* Turn on a busy message, and sync it to backing store. */
-		sp->gp->scr_busy(sp,
-		    "057|Copying file for recovery...", BUSY_ON);
-		if (ep->db->sync(ep->db, 0)) {
-			msgq_str(sp, M_SYSERR, ep->rcv_path,
-			    "058|Preservation failed: %s");
-			sp->gp->scr_busy(sp, NULL, BUSY_OFF);
-			goto err;
-		}
-		sp->gp->scr_busy(sp, NULL, BUSY_OFF);
 	}
 
 	/* Turn off the owner execute bit. */
@@ -255,15 +234,8 @@ rcv_sync(SCR *sp, u_int flags)
 	if (ep == NULL || !F_ISSET(ep, F_RCV_ON))
 		return (0);
 
-	/* Sync the file if it's been modified. */
+	/* Edits are already committed to the backing store. */
 	if (F_ISSET(ep, F_MODIFIED)) {
-		if (ep->db->sync(ep->db, 0)) {
-			F_CLR(ep, F_RCV_ON | F_RCV_NORM);
-			msgq_str(sp, M_SYSERR,
-			    ep->rcv_path, "060|File backup failed: %s");
-			return (1);
-		}
-
 		/* REQUEST: don't remove backing file on exit. */
 		if (LF_ISSET(RCV_PRESERVE))
 			F_SET(ep, F_RCV_NORM);
@@ -277,9 +249,8 @@ rcv_sync(SCR *sp, u_int flags)
 	 * !!!
 	 * Each time the user exec's :preserve, we have to snapshot all of
 	 * the recovery information, i.e. it's like the user re-edited the
-	 * file.  We copy the DB(3) backing file, and then create a new mail
-	 * recovery file, it's simpler than exiting and reopening all of the
-	 * underlying files.
+	 * file. Use the SQLite backup API so the snapshot is self-contained,
+	 * then create its mail recovery file.
 	 *
 	 * REQUEST: snapshot the file.
 	 */
@@ -293,12 +264,17 @@ rcv_sync(SCR *sp, u_int flags)
 			goto err;
 		sp->gp->scr_busy(sp,
 		    "061|Copying file for recovery...", BUSY_ON);
-		if (rcv_copy(sp, fd, ep->rcv_path) ||
-		    close(fd) || rcv_mailfile(sp, 1, buf)) {
-			(void)unlink(buf);
-			(void)close(fd);
+		if (close(fd) != 0) {
+			msgq_str(sp, M_SYSERR, buf, "%s");
 			rval = 1;
-		}
+		} else if ((sp->db_error = nvi_lines_snapshot(ep->db, buf))
+		    != SQLITE_OK) {
+			msgq_str(sp, M_DBERR, buf, "060|File backup failed: %s");
+			rval = 1;
+		} else if (rcv_mailfile(sp, 1, buf))
+			rval = 1;
+		if (rval)
+			(void)unlink(buf);
 		sp->gp->scr_busy(sp, NULL, BUSY_OFF);
 	}
 	if (0) {
@@ -754,29 +730,6 @@ next:			(void)close(fd);
 	/* We believe the file is recoverable. */
 	F_SET(ep, F_RCV_ON);
 	return (0);
-}
-
-/*
- * rcv_copy --
- *	Copy a recovery file.
- */
-static int
-rcv_copy(SCR *sp, int wfd, char *fname)
-{
-	int nr, nw, off, rfd;
-	char buf[8 * 1024];
-
-	if ((rfd = open(fname, O_RDONLY, 0)) == -1)
-		goto err;
-	while ((nr = read(rfd, buf, sizeof(buf))) > 0)
-		for (off = 0; nr; nr -= nw, off += nw)
-			if ((nw = write(wfd, buf + off, nr)) < 0)
-				goto err;
-	if (nr == 0)
-		return (0);
-
-err:	msgq_str(sp, M_SYSERR, fname, "%s");
-	return (1);
 }
 
 /*

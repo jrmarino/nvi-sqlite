@@ -3,7 +3,7 @@
 Nvi uses the GNU autoconf program for configuration and compilation.  You
 should enter:
 
-	../dist/configure
+	../dist/configure --with-sqlite-amalgamation=/path/to/amalgamation
 	make
 
 and nvi will configure the system and build one or two binaries:  nvi and
@@ -12,7 +12,7 @@ an x86 architecture, I suggest that you do:
 
 	mkdir build.x86
 	cd build.x86
-	../dist/configure
+	../dist/configure --with-sqlite-amalgamation=/path/to/amalgamation
 	make
 
 There are options that you can specify to the configure command.  See
@@ -56,8 +56,7 @@ a few of them are nvi specific.  These options are as follows:
   --enable-threads	  Turn on thread support.
   --enable-widechar	  Build a wide character aware vi (experimental).
   --with-curses=DIR       Path to curses installation.
-  --with-db3=db3prefix    Path to db3 installation.
-  --enable-dynamic-loading Load DB 3 dynamically.
+  --with-sqlite-amalgamation=DIR  Path to sqlite3.c and sqlite3.h.
 
 disable-re:
 	By default, nvi loads its own versions of the POSIX 1003.2 Regular
@@ -129,13 +128,8 @@ enable-threads:
 with-curses:
 	Specifies the path where curses is installed.
 
-with-db3:
-	Specifies the path where DB3 is installed.
-	See README.DB3 for more information about DB3.
-
-enable-dynamic-loading:
-	Dynamically load DB3 library.
-	See README.DB3 for more information about DB3.
+with-sqlite-amalgamation:
+	Selects the SQLite source directory. See ../README.SQLITE.
 
 enable-widechar:
 	Enables support for wide characters.

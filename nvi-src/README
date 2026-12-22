@@ -13,7 +13,6 @@ The directory layout is as follows:
     cl ............ Vi interface to the curses(3) library.
     clib .......... C library replacement source code.
     common ........ Code shared by ex and vi.
-    db ............ A stripped-down, replacement db(3) library.
     dist .......... Various files used to build the vi distribution.
     docs .......... Ex/vi documentation, both current and historic.
     docs/README ... Documentation overview.
@@ -36,23 +35,8 @@ The directory layout is as follows:
     tcl_scripts ... Tcl scripts.
     vi ............ Vi source code.
 
-To build DB for a UNIX platform:
-
-    cd build.unix
-    ../dist/configure
-    make
-
-To build multiple UNIX versions of DB in the same source tree, create
-a new directory then configure and build.
-
-    mkdir build.bsdos3.0
-    cd build.bsdos3.0
-    ../dist/configure
-    make
-
-For additional information about building DB for UNIX platforms, the
-description of possible configuration options and other information
-on DB configuration and build issues, see the file build.unix/README.
+For build and recovery instructions for the SQLite branch, see README.SQLITE.
+For additional configure options, see build.unix/README.
 	
 Bug fixes and updated versions of this software will periodically be made
 available.  For more information, as well as a list of Frequently Asked

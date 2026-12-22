@@ -76,7 +76,9 @@ struct _gs {
 #define	GO_TERM		3		/* Global options: terminal type. */
 	OPTION	 opts[GO_TERM + 1];
 
-	DB	*msg;			/* Message catalog DB. */
+	NVI_LINES *msg;			/* Message catalog. */
+	char	*msg_buf;		/* Mutable catalog message. */
+	size_t	 msg_cap;
 	MSGH	 msgq;			/* User message list. */
 #define	DEFAULT_NOPRINT	'\1'		/* Emergency non-printable character. */
 	CHAR_T	 noprint;		/* Cached, unprintable character. */

@@ -82,13 +82,12 @@ int
 db_get(SCR *sp, db_recno_t lno, u_int32_t flags, CHAR_T **pp, size_t *lenp)
 		/* Line number. */ /* Pointer store. */ /* Length store. */
 {
-	DBT data, key;
 	EXF *ep;
 	TEXT *tp;
 	db_recno_t l1, l2;
 	CHAR_T *wp;
 	size_t wlen;
-	size_t nlen;
+	size_t nlen, size;
 
 	/*
 	 * The underlying recno stuff handles zero by returning NULL, but
@@ -155,20 +154,14 @@ retry:
 	BINC_GOTO(sp, CHAR_T, sp->c_lp, sp->c_blen, nlen);
 
 	/* Get the line from the underlying database. */
-	memset(&key, 0, sizeof(key));
-	key.data = &lno;
-	key.size = sizeof(lno);
-	memset(&data, 0, sizeof(data));
-	data.data = sp->c_lp;
-	data.ulen = sp->c_blen;
-	data.flags = DB_DBT_USERMEM;
-	switch (ep->db->get(ep->db, NULL, &key, &data, 0)) {
-	case DB_BUFFER_SMALL:
-		nlen = data.size;
+	switch (sp->db_error = nvi_lines_get(ep->db, lno,
+	    sp->c_lp, sp->c_blen, &size)) {
+	case SQLITE_TOOBIG:
+		nlen = size;
 		goto retry;
-        default:
+	default:
 		goto err2;
-	case DB_NOTFOUND:
+	case SQLITE_NOTFOUND:
 err1:		if (LF_ISSET(DBG_FATAL))
 err2:			db_err(sp, lno);
 alloc_err:
@@ -181,7 +174,7 @@ err3:		if (lenp != NULL)
 		;
 	}
 
-	if (FILE2INT(sp, data.data, data.size, wp, wlen)) {
+	if (FILE2INT(sp, sp->c_lp, size, wp, wlen)) {
 	    if (!F_ISSET(sp, SC_CONV_ERROR)) {
 		F_SET(sp, SC_CONV_ERROR);
 		msgq(sp, M_ERR, "324|Conversion error on line %d", lno);
@@ -190,7 +183,7 @@ err3:		if (lenp != NULL)
 	}
 
 	/* Reset the cache. */
-	if (wp != data.data) {
+	if (wp != sp->c_lp) {
 	    BINC_GOTOW(sp, sp->c_lp, sp->c_blen, wlen);
 	    MEMCPYW(sp->c_lp, wp, wlen);
 	}
@@ -216,7 +209,6 @@ err3:		if (lenp != NULL)
 int
 db_delete(SCR *sp, db_recno_t lno)
 {
-	DBT key;
 	EXF *ep;
 
 #if defined(DEBUG) && 0
@@ -240,10 +232,7 @@ db_delete(SCR *sp, db_recno_t lno)
 	log_line(sp, lno, LOG_LINE_DELETE_B);
 
 	/* Update file. */
-	memset(&key, 0, sizeof(key));
-	key.data = &lno;
-	key.size = sizeof(lno);
-	if ((sp->db_error = ep->db->del(ep->db, NULL, &key, 0)) != 0) {
+	if ((sp->db_error = nvi_lines_delete(ep->db, lno)) != SQLITE_OK) {
 		msgq(sp, M_DBERR, "003|unable to delete line %lu", 
 		    (u_long)lno);
 		return (1);
@@ -264,20 +253,10 @@ db_delete(SCR *sp, db_recno_t lno)
 	return (scr_update(sp, lno, LINE_DELETE, 1));
 }
 
-/* maybe this could be simpler
- *
- * DB3 behaves differently from DB1
- *
- * if lno != 0 just go to lno and put the new line after it
- * if lno == 0 then if there are any record, put in front of the first
- *		    otherwise just append to the end thus creating the first
- *				line
- */
+/* Insert after lno (zero means before the first line). */
 static int
 append(SCR *sp, db_recno_t lno, CHAR_T *p, size_t len, lnop_t op, int update)
 {
-	DBT data, key;
-	DBC *dbcp_put;
 	EXF *ep;
 	char *fp;
 	size_t flen;
@@ -296,55 +275,14 @@ append(SCR *sp, db_recno_t lno, CHAR_T *p, size_t len, lnop_t op, int update)
 	/* Log before change. */
 	log_line(sp, lno + 1, LOG_LINE_APPEND_B);
 
-	/* Update file. */
-	memset(&key, 0, sizeof(key));
-	key.data = &lno;
-	key.size = sizeof(lno);
-	memset(&data, 0, sizeof(data));
-
-	if ((sp->db_error = ep->db->cursor(ep->db, NULL, &dbcp_put, 0)) != 0)
-	    return 1;
-
 	INT2FILE(sp, p, len, fp, flen);
-
-	if (lno != 0) {
-	    if ((sp->db_error = dbcp_put->c_get(dbcp_put, &key, &data, DB_SET)) != 0) 
-		goto err2;
-
-	    data.data = fp;
-	    data.size = flen;
-	    if ((sp->db_error = dbcp_put->c_put(dbcp_put, &key, &data, DB_AFTER)) != 0) {
-err2:
-		(void)dbcp_put->c_close(dbcp_put);
-		msgq(sp, M_DBERR, 
-			(op == LINE_APPEND) 
-			    ? "004|unable to append to line %lu" 
-			    : "005|unable to insert at line %lu", 
-			(u_long)lno);
+	if ((sp->db_error = nvi_lines_insert(ep->db, lno + 1, fp, flen))
+	    != SQLITE_OK) {
+		msgq(sp, M_DBERR, op == LINE_APPEND ?
+		    "004|unable to append to line %lu" :
+		    "005|unable to insert at line %lu", (u_long)lno);
 		return (1);
-	    }
-	} else {
-	    if ((sp->db_error = dbcp_put->c_get(dbcp_put, &key, &data, DB_FIRST)) != 0) {
-		if (sp->db_error != DB_NOTFOUND)
-		    goto err2;
-
-		data.data = fp;
-		data.size = flen;
-		if ((sp->db_error = ep->db->put(ep->db, NULL, &key, &data, DB_APPEND)) != 0) {
-		    goto err2;
-		}
-	    } else {
-		key.data = &lno;
-		key.size = sizeof(lno);
-		data.data = fp;
-		data.size = flen;
-		if ((sp->db_error = dbcp_put->c_put(dbcp_put, &key, &data, DB_BEFORE)) != 0) {
-		    goto err2;
-		}
-	    }
 	}
-
-	(void)dbcp_put->c_close(dbcp_put);
 
 	/* Flush the cache, update line count, before screen update. */
 	update_cache(sp, LINE_INSERT, lno);
@@ -416,7 +354,6 @@ db_insert(SCR *sp, db_recno_t lno, CHAR_T *p, size_t len)
 int
 db_set(SCR *sp, db_recno_t lno, CHAR_T *p, size_t len)
 {
-	DBT data, key;
 	EXF *ep;
 	char *fp;
 	size_t flen;
@@ -441,13 +378,8 @@ db_set(SCR *sp, db_recno_t lno, CHAR_T *p, size_t len)
 	INT2FILE(sp, p, len, fp, flen);
 
 	/* Update file. */
-	memset(&key, 0, sizeof(key));
-	key.data = &lno;
-	key.size = sizeof(lno);
-	memset(&data, 0, sizeof(data));
-	data.data = fp;
-	data.size = flen;
-	if ((sp->db_error = ep->db->put(ep->db, NULL, &key, &data, 0)) != 0) {
+	if ((sp->db_error = nvi_lines_replace(ep->db, lno, fp, flen))
+	    != SQLITE_OK) {
 		msgq(sp, M_DBERR, "006|unable to store line %lu", (u_long)lno);
 		return (1);
 	}
@@ -509,12 +441,8 @@ db_exist(SCR *sp, db_recno_t lno)
 int
 db_last(SCR *sp, db_recno_t *lnop)
 {
-	DBT data, key;
-	DBC *dbcp;
 	EXF *ep;
 	db_recno_t lno;
-	CHAR_T *wp;
-	size_t wlen;
 
 	/* Check for no underlying file. */
 	if ((ep = sp->ep) == NULL) {
@@ -534,42 +462,7 @@ db_last(SCR *sp, db_recno_t *lnop)
 		return (0);
 	}
 
-	memset(&key, 0, sizeof(key));
-	key.data = &lno;
-	key.size = sizeof(lno);
-	memset(&data, 0, sizeof(data));
-
-	if ((sp->db_error = ep->db->cursor(ep->db, NULL, &dbcp, 0)) != 0)
-	    goto err1;
-	switch (sp->db_error = dbcp->c_get(dbcp, &key, &data, DB_LAST)) {
-        case DB_NOTFOUND:
-		*lnop = 0;
-		return (0);
-	default:
-		(void)dbcp->c_close(dbcp);
-alloc_err:
-err1:
-		msgq(sp, M_DBERR, "007|unable to get last line");
-		*lnop = 0;
-		return (1);
-        case 0:
-		;
-	}
-
-	memcpy(&lno, key.data, sizeof(lno));
-
-	if (lno != sp->c_lno) {
-	    FILE2INT(sp, data.data, data.size, wp, wlen);
-
-	    /* Fill the cache. */
-	    BINC_GOTOW(sp, sp->c_lp, sp->c_blen, wlen);
-	    MEMCPYW(sp->c_lp, wp, wlen);
-	    sp->c_lno = lno;
-	    sp->c_len = wlen;
-	}
-	ep->c_nlines = lno;
-
-	(void)dbcp->c_close(dbcp);
+	lno = ep->c_nlines = nvi_lines_count(ep->db);
 
 	/* Return the value. */
 	*lnop = (F_ISSET(sp, SC_TINPUT) &&
