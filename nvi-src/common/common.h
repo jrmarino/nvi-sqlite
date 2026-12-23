@@ -102,6 +102,5 @@ typedef enum { SEQ_ABBREV, SEQ_COMMAND, SEQ_INPUT } seq_t;
 #include "screen.h"		/* Required by exf.h. */
 #include "exf.h"
 #include "mem.h"
-#include "vi_auto.h"
 
 #include "extern.h"
