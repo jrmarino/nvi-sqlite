@@ -202,14 +202,13 @@ void
 v_key_ilookup(SCR *sp)
 {
 	UCHAR_T ch;
-	char *p, *t;
 	GS *gp;
-	size_t len;
+	const u_char *name;
 
 	for (gp = sp->gp, ch = 0;; ++ch) {
-		for (p = gp->cname[ch].name, t = v_key_name(sp, ch),
-		    len = gp->cname[ch].len = sp->clen; len--;)
-			*p++ = *t++;
+		name = v_key_name(sp, ch);
+		gp->cname[ch].len = sp->clen;
+		memcpy(gp->cname[ch].name, name, sp->clen + 1);
 		if (ch == MAX_FAST_KEY)
 			break;
 	}
@@ -240,10 +239,9 @@ u_char *
 v_key_name(SCR *sp, ARG_CHAR_T ach)
 {
 	static const char hexdigit[] = "0123456789abcdef";
-	static const char octdigit[] = "01234567";
-	CHAR_T ch, mask;
+	CHAR_T ch;
 	size_t len;
-	int cnt, shift;
+	int cnt;
 	char *chp;
 
 	ch = ach;
@@ -287,15 +285,15 @@ nopr:	if (ISCNTRL(ch) && (ch < 0x20 || ch == 0x7f)) {
 		sp->cname[1] = ch == 0x7f ? '?' : '@' + ch;
 		len = 2;
 	} else if (O_ISSET(sp, O_OCTAL)) {
-#define	BITS	(sizeof(CHAR_T) * 8)
-#define	SHIFT	(BITS - BITS % 3)
-#define	TOPMASK	(BITS % 3 == 2 ? 3 : 1) << (BITS - BITS % 3)
-		sp->cname[0] = '\\';
-		sp->cname[1] = octdigit[(ch & TOPMASK) >> SHIFT];
-		shift = SHIFT - 3;
-		for (len = 2, mask = 7 << (SHIFT - 3),
-		    cnt = BITS / 3; cnt-- > 0; mask >>= 3, shift -= 3)
-			sp->cname[len++] = octdigit[(ch & mask) >> shift];
+		int n;
+
+		n = snprintf((char *)sp->cname, sizeof(sp->cname),
+		    "\\%03o", (unsigned int)ch);
+		if (n < 0 || (size_t)n >= sizeof(sp->cname)) {
+			sp->cname[0] = '?';
+			len = 1;
+		} else
+			len = (size_t)n;
 	} else {
 		sp->cname[0] = '\\';
 		sp->cname[1] = 'x';

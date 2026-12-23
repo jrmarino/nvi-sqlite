@@ -9,6 +9,8 @@
  *	$Id: key.h,v 10.50 2001/06/28 17:53:58 skimo Exp $ (Berkeley) $Date: 2001/06/28 17:53:58 $
  */
 
+#include <limits.h>
+
 #include "multibyte.h"
 
 /*
@@ -98,8 +100,12 @@ typedef	u_int		ARG_CHAR_T;
 #define MEMMOVEW(to, from, n) \
     memmove(to, from, (n) * sizeof(CHAR_T))
 
-/* The maximum number of columns any character can take up on a screen. */
-#define	MAX_CHARACTER_COLUMNS	4
+/* A backslash plus enough octal digits for the largest character escape. */
+#ifdef USE_WIDECHAR
+#define	MAX_CHARACTER_COLUMNS	(1 + ((int)sizeof(unsigned int) * CHAR_BIT + 2) / 3)
+#else
+#define	MAX_CHARACTER_COLUMNS	(1 + (CHAR_BIT + 2) / 3)
+#endif
 
 /*
  * Event types.
