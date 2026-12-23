@@ -174,7 +174,7 @@ err3:		if (lenp != NULL)
 		;
 	}
 
-	if (FILE2INT(sp, sp->c_lp, size, wp, wlen)) {
+	if (FILE2INT(sp, (void *)sp->c_lp, size, wp, wlen)) {
 	    if (!F_ISSET(sp, SC_CONV_ERROR)) {
 		F_SET(sp, SC_CONV_ERROR);
 		msgq(sp, M_ERR, "324|Conversion error on line %d", lno);
