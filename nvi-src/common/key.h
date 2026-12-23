@@ -51,7 +51,7 @@ typedef	u_int		ARG_CHAR_T;
     iswalpha((ch))
 #define ISALNUM(ch) \
     iswalnum((ch))
-#define CHAR_WIDTH(sp, ch)  wcwidth(ch)
+#define NVI_CHAR_WIDTH(sp, ch)  wcwidth(ch)
 #define INTISWIDE(c)	(!!(c >> 8))	    /* XXX wrong name */
 #define WS		"%ls"
 #define WVS		"%*ls"
@@ -83,7 +83,7 @@ typedef	u_int		ARG_CHAR_T;
 #define ISALNUM(ch) \
     isalnum((ch))
 #define INTISWIDE(c)	    0
-#define CHAR_WIDTH(sp, ch)  1
+#define NVI_CHAR_WIDTH(sp, ch)  1
 #define WS		"%s"
 #define WVS		"%*s"
 #define WC		"%c"

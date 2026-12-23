@@ -9,9 +9,9 @@
 #define INTISUCS(c)	((c & ~0x7F) && !(((c) >> 16) & 0x7F))
 #define INTUCS(c)	(c)
 #ifdef USE_WIDECHAR
-#define CHAR_WIDTH(sp, ch)  wcwidth(ch)
+#define GTKVI_CHAR_WIDTH(sp, ch)  wcwidth(ch)
 #else
-#define CHAR_WIDTH(sp, ch)  1
+#define GTKVI_CHAR_WIDTH(sp, ch)  1
 #endif
 
 void * v_strset __P((CHAR_T *s, CHAR_T c, size_t n));
@@ -170,7 +170,7 @@ gtk_vi_screen_waddstr(GtkViScreen *vi, const CHAR_T *str, int len)
     x = vi->curx;
     startcol = x ? endcol[x-1] : -1;
     for (col = startcol; x < vi->curx + len; ++x)
-	endcol[x] = col += CHAR_WIDTH(NULL, *(line+x));
+	endcol[x] = col += GTKVI_CHAR_WIDTH(NULL, *(line+x));
 
     mark_lines(vi, vi->cury, startcol+1, vi->cury+1, endcol[x-1]+1);
 
@@ -670,9 +670,9 @@ draw_lines(GtkViScreen *vi, gint ymin, gint xmin, gint ymax, gint xmax)
     for (y = ymin, line = vi->chars + y*vi->cols; 
 			     y < ymax; ++y, line += vi->cols) {
 	for (x = 0, xpos = 0; xpos <= xmin; ++x)
-	    xpos += CHAR_WIDTH(NULL, *(line+x));
+	    xpos += GTKVI_CHAR_WIDTH(NULL, *(line+x));
 	--x;
-	xpos -= CHAR_WIDTH(NULL, *(line+x));
+	xpos -= GTKVI_CHAR_WIDTH(NULL, *(line+x));
 	for (; xpos < xmax; x+=len, xpos+= blen) {
 	    gchar inverse;
 	    inverse = Inverse(vi,y,x); 
@@ -706,7 +706,7 @@ draw_lines(GtkViScreen *vi, gint ymin, gint xmin, gint ymax, gint xmax)
 		    pango_context_set_lang(vi->conx, "en_US");
 		    vi->alist = pango_attr_list_new();
 		}
-		blen = CHAR_WIDTH(NULL, *(line+x));
+		blen = GTKVI_CHAR_WIDTH(NULL, *(line+x));
 		pango = 1;
 	    } else 
 #endif
