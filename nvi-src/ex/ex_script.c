@@ -774,11 +774,7 @@ ptys_open(int fdm, char *pts_name)
 #else /* !HAVE_SYS5_PTY */
 
 static int
-sscr_pty(amaster, aslave, name, termp, winp)
-	int *amaster, *aslave;
-	char *name;
-	struct termios *termp;
-	void *winp;
+sscr_pty(int *amaster, int *aslave, char *name, struct termios *termp, void *winp)
 {
 	static char line[] = "/dev/ptyXX";
 	register char *cp1, *cp2;

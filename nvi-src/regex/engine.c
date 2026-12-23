@@ -136,12 +136,8 @@ static char *pchar __P((int ch));
  ==	size_t nmatch, regmatch_t pmatch[], int eflags);
  */
 static int			/* 0 success, REG_NOMATCH failure */
-matcher(g, string, nmatch, pmatch, eflags)
-register struct re_guts *g;
-RCHAR_T *string;
-size_t nmatch;
-regmatch_t pmatch[];
-int eflags;
+matcher(register struct re_guts *g, RCHAR_T *string, size_t nmatch,
+    regmatch_t pmatch[], int eflags)
 {
 	register RCHAR_T *endp;
 	register int i;
@@ -302,12 +298,8 @@ int eflags;
  ==	RCHAR_T *stop, sopno startst, sopno stopst);
  */
 static RCHAR_T *			/* == stop (success) always */
-dissect(m, start, stop, startst, stopst)
-register struct match *m;
-RCHAR_T *start;
-RCHAR_T *stop;
-sopno startst;
-sopno stopst;
+dissect(register struct match *m, RCHAR_T *start, RCHAR_T *stop,
+    sopno startst, sopno stopst)
 {
 	register int i;
 	register sopno ss;	/* start sop of current subRE */
@@ -490,13 +482,8 @@ sopno stopst;
  ==	RCHAR_T *stop, sopno startst, sopno stopst, sopno lev);
  */
 static RCHAR_T *			/* == stop (success) or NULL (failure) */
-backref(m, start, stop, startst, stopst, lev)
-register struct match *m;
-RCHAR_T *start;
-RCHAR_T *stop;
-sopno startst;
-sopno stopst;
-sopno lev;			/* PLUS nesting level */
+backref(register struct match *m, RCHAR_T *start, RCHAR_T *stop,
+    sopno startst, sopno stopst, sopno lev)
 {
 	register int i;
 	register sopno ss;	/* start sop of current subRE */
@@ -694,12 +681,8 @@ sopno lev;			/* PLUS nesting level */
  ==	RCHAR_T *stop, sopno startst, sopno stopst);
  */
 static RCHAR_T *			/* where tentative match ended, or NULL */
-fast(m, start, stop, startst, stopst)
-register struct match *m;
-RCHAR_T *start;
-RCHAR_T *stop;
-sopno startst;
-sopno stopst;
+fast(register struct match *m, RCHAR_T *start, RCHAR_T *stop,
+    sopno startst, sopno stopst)
 {
 	register states st = m->st;
 	register states fresh = m->fresh;
@@ -785,12 +768,8 @@ sopno stopst;
  ==	RCHAR_T *stop, sopno startst, sopno stopst);
  */
 static RCHAR_T *			/* where it ended */
-slow(m, start, stop, startst, stopst)
-register struct match *m;
-RCHAR_T *start;
-RCHAR_T *stop;
-sopno startst;
-sopno stopst;
+slow(register struct match *m, RCHAR_T *start, RCHAR_T *stop,
+    sopno startst, sopno stopst)
 {
 	register states st = m->st;
 	register states empty = m->empty;
@@ -881,13 +860,8 @@ sopno stopst;
  == #define	NNONCHAR	(CODEMAX-CHAR_MAX)
  */
 static states
-step(g, start, stop, bef, ch, aft)
-register struct re_guts *g;
-sopno start;			/* start state within strip */
-sopno stop;			/* state after stop state within strip */
-register states bef;		/* states reachable before */
-int ch;				/* character or NONCHAR code */
-register states aft;		/* states already known reachable after */
+step(register struct re_guts *g, sopno start, sopno stop,
+    register states bef, int ch, register states aft)
 {
 	register cset *cs;
 	register sop s;
